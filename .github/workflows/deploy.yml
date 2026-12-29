@@ -140,7 +140,7 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
  
-      - name: Create deployment status issue
+       - name: Create deployment status issue
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -160,4 +160,3 @@ jobs:
           gh issue create \
             --title "$(date -u +'%Y-%m-%d') - Deployment: $STATUS" \
             --body "URL: $DEPLOY_URL"
-has context menu

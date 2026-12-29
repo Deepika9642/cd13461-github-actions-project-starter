@@ -126,6 +126,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
  
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

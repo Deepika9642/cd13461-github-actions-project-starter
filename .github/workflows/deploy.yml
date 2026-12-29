@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       force_deploy:
-        description: 'Force a manual deployment'
+        description: 'Force deployment'
         required: false
         type: boolean
         default: true
@@ -31,9 +31,11 @@ permissions:
   contents: read
  
 jobs:
+ 
   test:
     name: Test
     runs-on: ubuntu-latest
+ 
     permissions:
       contents: read
  
@@ -53,35 +55,17 @@ jobs:
       - name: Run all linters
         run: npm run lint:all
  
-      - name: Run all scripts
+      - name: Run URL checker
         env:
           URL_CHECKER_TIMEOUT: ${{ vars.URL_CHECKER_TIMEOUT }}
         run: |
-          set -euo pipefail
- 
-          if [ -z "$URL_CHECKER_TIMEOUT" ]; then
-            echo "URL_CHECKER_TIMEOUT repository variable is missing"
-            exit 1
-          fi
- 
-          while IFS= read -r -d '' file; do
-            case "$file" in
-              script/url-checker.js)
-                node "$file" -t "$URL_CHECKER_TIMEOUT"
-                ;;
-              *.js|*.cjs|*.mjs)
-                node "$file"
-                ;;
-              *.sh)
-                bash "$file"
-                ;;
-            esac
-          done < <(find script -type f -print0)
+          node script/url-checker.js -t "$URL_CHECKER_TIMEOUT" -p src/posts
  
   build:
     name: Build
     needs: test
     runs-on: ubuntu-latest
+ 
     permissions:
       contents: read
       pages: read
@@ -90,8 +74,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
  
-      - name: Setup Pages
-        uses: actions/configure-pages@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
  
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -114,13 +98,19 @@ jobs:
  
   deploy:
     name: Deploy
-    needs: [test, build]
+    needs:
+      - test
+      - build
+ 
     if: >-
       needs.test.result == 'success' &&
       needs.build.result == 'success' &&
       (
         github.event_name == 'push' ||
-        (github.event_name == 'workflow_dispatch' && inputs.force_deploy)
+        (
+          github.event_name == 'workflow_dispatch' &&
+          inputs.force_deploy
+        )
       )
  
     runs-on: ubuntu-latest
@@ -131,10 +121,11 @@ jobs:
       id-token: write
       issues: write
  
-environment:
+    environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-steps:
+ 
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
@@ -157,5 +148,5 @@ steps:
           fi
  
           gh issue create \
-            --title "$(date -u +'%Y-%m-%d') - Deployment: $STATUS" \
+            --title "$(date -u +'%Y-%m-%d') Deployment: $STATUS" \
             --body "URL: $DEPLOY_URL"

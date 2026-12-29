@@ -1,0 +1,163 @@
+name: Deploy Documentation
+ 
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '.gitignore'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'LICENSE'
+      - 'LICENSE.txt'
+ 
+  pull_request:
+    branches:
+      - main
+ 
+  workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: 'Force a manual deployment'
+        required: false
+        type: boolean
+        default: true
+ 
+concurrency:
+  group: documentation-deployment
+  cancel-in-progress: true
+ 
+permissions:
+  contents: read
+ 
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+ 
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+ 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+ 
+      - name: Install dependencies
+        run: npm ci
+ 
+      - name: Run all linters
+        run: npm run lint:all
+ 
+      - name: Run all scripts
+        env:
+          URL_CHECKER_TIMEOUT: ${{ vars.URL_CHECKER_TIMEOUT }}
+        run: |
+          set -euo pipefail
+ 
+          if [ -z "$URL_CHECKER_TIMEOUT" ]; then
+            echo "URL_CHECKER_TIMEOUT repository variable is missing"
+            exit 1
+          fi
+ 
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              script/url-checker.js)
+                node "$file" -t "$URL_CHECKER_TIMEOUT"
+                ;;
+              *.js|*.cjs|*.mjs)
+                node "$file"
+                ;;
+              *.sh)
+                bash "$file"
+                ;;
+            esac
+          done < <(find script -type f -print0)
+ 
+  build:
+    name: Build
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+ 
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+ 
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+ 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+ 
+      - name: Install dependencies
+        run: npm ci
+ 
+      - name: Build website
+        run: npm run prod
+        env:
+          PATH_PREFIX: /cd13461-github-actions-project-starter/
+ 
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+ 
+  deploy:
+    name: Deploy
+    needs: [test, build]
+    if: >-
+      needs.test.result == 'success' &&
+      needs.build.result == 'success' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.force_deploy)
+      )
+ 
+    runs-on: ubuntu-latest
+ 
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      issues: write
+ 
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+ 
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+ 
+      - name: Create deployment status issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_OUTCOME: ${{ steps.deployment.outcome }}
+          DEPLOY_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          if [ "$DEPLOY_OUTCOME" = "success" ]; then
+            STATUS="succeeded"
+          else
+            STATUS="failed"
+          fi
+ 
+          if [ -z "$DEPLOY_URL" ]; then
+            DEPLOY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          fi
+ 
+          gh issue create \
+            --title "$(date -u +'%Y-%m-%d') - Deployment: $STATUS" \
+            --body "URL: $DEPLOY_URL"
+has context menu

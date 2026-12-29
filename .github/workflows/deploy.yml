@@ -131,7 +131,7 @@ jobs:
       id-token: write
       issues: write
  
-    environment:
+       environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
  
@@ -140,7 +140,7 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
  
-       - name: Create deployment status issue
+      - name: Create deployment status issue
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
